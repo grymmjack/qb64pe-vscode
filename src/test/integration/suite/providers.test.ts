@@ -266,6 +266,28 @@ describe("QB64PE providers (extension host)", function () {
     }
   });
 
+  it("Run Without Debugging builds and runs a program in a folder with spaces", async function () {
+    const compiler = process.env.QB64PE_COMPILER ?? path.resolve(__dirname, "../../../../../qb64pe/qb64pe");
+    if (!fs.existsSync(compiler)) return this.skip();
+    this.timeout(90000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qb64pe int run "));
+    const file = path.join(dir, "my program.bas");
+    const result = path.join(dir, "ran.txt");
+    fs.writeFileSync(file, ["$CONSOLE:ONLY", `OPEN "${result}" FOR OUTPUT AS #1`, 'PRINT #1, "ok"', "CLOSE #1", "SYSTEM", ""].join("\n"));
+    const config = vscode.workspace.getConfiguration("qb64pe");
+    // Quoted on purpose: people quote the setting when the path has spaces.
+    await config.update("compilerPath", `"${compiler}"`, vscode.ConfigurationTarget.Global);
+    try {
+      const doc = await vscode.workspace.openTextDocument(file);
+      await vscode.window.showTextDocument(doc);
+      await vscode.debug.startDebugging(undefined, { type: "QB64PE", request: "launch", name: "run" }, { noDebug: true });
+      assert.ok(await waitFor(() => fs.existsSync(result), 80000), "the program was not built and run");
+    } finally {
+      await config.update("compilerPath", undefined, vscode.ConfigurationTarget.Global);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("lint (-z) streams to a terminal and reports compiler errors as Problems", async function () {
     const compiler = process.env.QB64PE_COMPILER ?? path.resolve(__dirname, "../../../../../qb64pe/qb64pe");
     if (!fs.existsSync(compiler)) return this.skip();

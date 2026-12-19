@@ -31,3 +31,4 @@ syntaxes/*-beforetime
 
 # dev-only headless code-intelligence tool (not shipped)
 scripts/**
+bin/**

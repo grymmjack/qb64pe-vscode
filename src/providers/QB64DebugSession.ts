@@ -59,7 +59,8 @@ import {
   evaluateExpression,
   formatResult,
 } from "../core/vwatchExpr";
-import { compilerSettingArgs, executableExtension } from "./compilerArgs";
+import { compilerSettingArgs, configuredCompilerPath, executableExtension } from "./compilerArgs";
+import { unquotePath } from "../core/shellCommand";
 import {
   KeepAboveHandle,
   keepAboveDeclareLines,
@@ -1731,12 +1732,7 @@ export class QB64DebugSession extends LoggingDebugSession {
   // ---- compile + spawn -----------------------------------------------------
 
   private resolveCompilerPath(args: QB64LaunchArguments): string {
-    if (args.compilerPath && args.compilerPath.trim().length > 0) {
-      return args.compilerPath;
-    }
-    return vscode.workspace
-      .getConfiguration("qb64pe")
-      .get<string>("compilerPath", "");
+    return unquotePath(args.compilerPath) || configuredCompilerPath();
   }
 
   /**

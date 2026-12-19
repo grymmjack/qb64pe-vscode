@@ -2,7 +2,9 @@ import * as vscode from "vscode";
 import * as debugadapter from "@vscode/debugadapter";
 import { QB64DebugSession } from "./QB64DebugSession";
 import { WorkspaceSymbolIndex } from "./WorkspaceSymbolIndex";
-import { compilerSettingArgs, CompilerArgOverrides, executableExtension } from "./compilerArgs";
+import { compilerSettingArgs, CompilerArgOverrides, configuredCompilerPath, executableExtension } from "./compilerArgs";
+import { commandLine, shellKind } from "../core/shellCommand";
+import * as path from "path";
 
 var ownTerminal: vscode.Terminal;
 
@@ -34,16 +36,24 @@ export class DebugAdapterDescriptorFactory implements vscode.DebugAdapterDescrip
 	constructor(private readonly workspaceIndex?: WorkspaceSymbolIndex) {}
 
 	createDebugAdapterDescriptor(session: vscode.DebugSession): vscode.ProviderResult<vscode.DebugAdapterDescriptor> {
-		// Two flavors share the "QB64PE" debug type:
-		//  - a `command` config runs a terminal build & run (the 0.11.1 launcher);
+		// Three flavors share the "QB64PE" debug type:
+		//  - a `command` config runs that command in a terminal (the 0.11.1 launcher);
+		//  - a `buildAndRun` config (Ctrl+F5) builds & runs that file in a terminal;
 		//  - a `program` config (F5 "Start Debugging") drives the real vwatch
 		//    debugger via QB64DebugSession.
-		if (session.configuration.hasOwnProperty("command")) {
+		if (session.configuration.command || session.configuration.buildAndRun) {
+			const command = session.configuration.command
+				? String(session.configuration.command)
+				: undefined;
+			if (!command && !configuredCompilerPath()) {
+				vscode.window.showErrorMessage("No QB64PE compiler configured. Set qb64pe.compilerPath to build and run.");
+				return new vscode.DebugAdapterInlineImplementation(new DummyDebugSession());
+			}
 			const terminal = this.getTerminal(session.configuration);
 			if (!session.configuration.hasOwnProperty("showTerminal") || session.configuration.showTerminal) {
 				terminal.show();
 			}
-			terminal.sendText(String(session.configuration.command));
+			terminal.sendText(command ?? buildAndRunCommand(session.configuration, terminal));
 			return new vscode.DebugAdapterInlineImplementation(new DummyDebugSession());
 		}
 
@@ -76,6 +86,22 @@ export class DebugAdapterDescriptorFactory implements vscode.DebugAdapterDescrip
 		}
 		return ownTerminal;
 	}
+}
+
+/**
+ * The build & run command line for a `buildAndRun` config, written for the shell
+ * the terminal is running so paths with spaces work in all of them.
+ */
+function buildAndRunCommand(config: vscode.DebugConfiguration, terminal: vscode.Terminal): string {
+	const source = String(config.buildAndRun);
+	const { dir, name } = path.parse(source);
+	const exe = path.join(dir, name + executableExtension());
+	const { args } = compilerSettingArgs(config as CompilerArgOverrides);
+	// terminal.state.shell (VS Code 1.98+) is the shell actually running there;
+	// older versions, and terminals still starting up, only have the default.
+	const detected = (terminal.state as { shell?: string } | undefined)?.shell;
+	const kind = shellKind(detected ?? vscode.env.shell, process.platform);
+	return commandLine([[configuredCompilerPath(), "-c", source, "-o", exe, "-x", ...args], [exe]], kind);
 }
 
 export class DummyDebugSession extends debugadapter.DebugSession {
@@ -148,11 +174,9 @@ export class QB64PEDebugConfigurationProvider
 			// elsewhere) so it matches the F5 build and stays gitignorable. Honor the
 			// same qb64pe.debug.* compiler settings as the F5 build (per-launch
 			// overrides on the config win).
-			const out = `\${fileDirname}/\${fileBasenameNoExtension}${executableExtension()}`;
-			const { args } = compilerSettingArgs(config as CompilerArgOverrides);
-			const flags = args.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(" ");
-			config.command =
-				`\${config:qb64pe.compilerPath} -c \${file} -o "${out}" -x ${flags}; "${out}"`;
+			// The command itself is built once VS Code has resolved ${file} and the
+			// terminal (so its shell's quoting rules) is known: buildAndRunCommand().
+			config.buildAndRun = "${file}";
 			return config;
 		}
 		if (!config.program) {

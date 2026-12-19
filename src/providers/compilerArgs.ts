@@ -1,5 +1,16 @@
 import * as vscode from "vscode";
 import * as os from "os";
+import { unquotePath } from "../core/shellCommand";
+
+/**
+ * The QB64PE compiler from `qb64pe.compilerPath`, as a plain path: quotes typed
+ * into the setting are dropped and a leading `~/` is expanded (a quoted `~`
+ * isn't, by any shell), since every caller does its own quoting. Empty when unset.
+ */
+export function configuredCompilerPath(): string {
+  const setting = vscode.workspace.getConfiguration("qb64pe").get<string>("compilerPath");
+  return unquotePath(setting).replace(/^~(?=[\\/])/, () => os.homedir());
+}
 
 /**
  * Per-launch overrides for the QB64PE compiler settings. A launch config may

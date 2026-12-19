@@ -4,6 +4,7 @@ import path from "path";
 import { ChildProcess, exec } from "child_process";
 import * as commonFunctions from "./commonFunctions";
 import * as logFunctions from "./logFunctions";
+import { configuredCompilerPath } from "./providers/compilerArgs";
 import os from 'os';
 import fs from 'fs';
 
@@ -75,7 +76,7 @@ export function runLint(fromCommand = true) {
 		}
 
 		const config: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration("qb64pe");
-		let compilerPath: string = config.get("compilerPath");
+		let compilerPath = configuredCompilerPath();
 
 		if (!compilerPath) {
 			if (fromCommand) vscode.window.showWarningMessage("Lint: set qb64pe.compilerPath to your QB64PE compiler first.");
@@ -104,8 +105,8 @@ export function runLint(fromCommand = true) {
 		// "LINE n:" / warning output that lintCurrentFile() parses. The `-w` (warnings)
 		// axis is orthogonal to the mode, so compose it on afterward.
 		let command: string = syntaxCheckOnly
-			? `${compilerPath} -z "${sourceCode}"`
-			: `${compilerPath} -c "${sourceCode}" -o "${binaryName}" -x`;
+			? `"${compilerPath}" -z "${sourceCode}"`
+			: `"${compilerPath}" -c "${sourceCode}" -o "${binaryName}" -x`;
 		if (showWarnings) {
 			command += " -w";
 		}

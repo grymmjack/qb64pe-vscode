@@ -2,8 +2,11 @@
 
 All notable changes to the "QB64 PE" extension will be documented in this file.
 
-## Unreleased
+## 0.20.65
 
+- Run: **folders with spaces work**. The Run button (Run Without Debugging, Ctrl+F5) left the source path unquoted, so a program in `C:\My Programs\` failed with "Cannot locate source file". Paths are now quoted.
+- Run: **the command matches your terminal's shell**. On Windows the program didn't start after compiling, because Command Prompt doesn't separate commands with `;` and PowerShell only prints a quoted path. The command is now written for Command Prompt, PowerShell or a Unix-style shell, whichever the terminal uses.
+- Compiler path: `qb64pe.compilerPath` **works with or without quotes** everywhere. A path with spaces previously needed quotes for lint and *Open in QB64PE*, but the same quotes broke F5.
 - New **`qb64lsp`**: the extension's code intelligence as a standalone Language Server Protocol server for vim (coc.nvim), Neovim and other editors. It provides definition, references, highlights, hover with keyword help, completion, rename, document and workspace symbols, folding, and optional diagnostics, using the same engine as the extension. Install it with `npm run install:qb64lsp` (see *Other editors* in the README). It isn't part of the `.vsix`, so the extension itself is unchanged.
 
 ## 0.20.64
