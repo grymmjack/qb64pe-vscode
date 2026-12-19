@@ -45,7 +45,7 @@ import {
   VWatchOut,
   CallStackFrame,
 } from "../core/vwatchProtocol";
-import { ResolvedVar, resolveGlobals, resolveLocals } from "../core/vwatchVars";
+import { ResolvedVar, resolveGlobals, resolveLocals, sourceName } from "../core/vwatchVars";
 import { ArrayBounds, optionBase, parseArrayBounds } from "../core/arrayBounds";
 import {
   compareValues,
@@ -613,6 +613,7 @@ export class QB64DebugSession extends LoggingDebugSession {
     const batch: VarBatch = { response, remaining: 0, vars: immediate, settled: false };
 
     for (const v of vars) {
+      const name = sourceName(v, scope, this.programSyms());
       if (v.isUDT && !v.isArray) {
         const typeName = this.udtTypeOf(v.name);
         const ref = typeName
@@ -626,7 +627,7 @@ export class QB64DebugSession extends LoggingDebugSession {
             })
           : 0;
         immediate.push({
-          name: v.name,
+          name,
           value: typeName ? `{${typeName}}` : "<UDT>",
           variablesReference: ref,
         });
@@ -639,7 +640,7 @@ export class QB64DebugSession extends LoggingDebugSession {
         if (bounds && count > 0 && count <= arrayLimit) {
           const ref = this.refs.create({
             kind: "array",
-            name: v.name,
+            name,
             localIndex: v.index,
             isLocal,
             scope,
@@ -649,20 +650,20 @@ export class QB64DebugSession extends LoggingDebugSession {
             upper: bounds.upper,
           });
           immediate.push({
-            name: v.name + "()",
+            name: name + "()",
             value: `<${v.varType}(${bounds.lower}..${bounds.upper})>`,
             variablesReference: ref,
             indexedVariables: count,
           });
         } else {
           immediate.push({
-            name: v.name + "()",
-            value: `<array of ${v.isUDT ? "TYPE" : v.varType}> — Watch ${v.name}(index)`,
+            name: name + "()",
+            value: `<array of ${v.isUDT ? "TYPE" : v.varType}> — Watch ${name}(index)`,
             variablesReference: 0,
           });
         }
       } else {
-        this.requestScalar(batch, isLocal, scope, v.index, 0, 0, v.varType, v.size, v.name);
+        this.requestScalar(batch, isLocal, scope, v.index, 0, 0, v.varType, v.size, name);
       }
     }
 
