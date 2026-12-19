@@ -1,5 +1,21 @@
 import * as vscode from "vscode";
 import * as os from "os";
+import { unquotePath } from "../core/shellCommand";
+
+/**
+ * The QB64PE compiler from `qb64pe.compilerPath`, as a plain path: quotes typed
+ * into the setting are dropped and a leading `~/` is expanded (a quoted `~`
+ * isn't, by any shell), since every caller does its own quoting. Empty when unset.
+ */
+export function configuredCompilerPath(): string {
+  const setting = vscode.workspace.getConfiguration("qb64pe").get<string>("compilerPath");
+  return unquotePath(setting).replace(/^~(?=[\\/])/, () => os.homedir());
+}
+
+/** Whether Run and Debug pass `-e`: require declarations even without OPTION _EXPLICIT. */
+export function isCompilerOptionExplicitEnabled(): boolean {
+  return vscode.workspace.getConfiguration("qb64pe").get<boolean>("isCompilerOptionExplicitEnabled", false);
+}
 
 /**
  * Per-launch overrides for the QB64PE compiler settings. A launch config may
@@ -16,7 +32,7 @@ export interface CompilerArgOverrides {
 }
 
 /**
- * The `-f:` compiler-setting flags shared by the F5 debug build and the Ctrl+F5
+ * The compiler flags (`-f:` settings, and `-e` when enabled) shared by the F5 debug build and the Ctrl+F5
  * build & run, read from `qb64pe.debug.*` (per-launch overrides win). Mirrors
  * the QB64PE IDE's Compiler Settings dialog. Each boolean is tri-state:
  * "default" leaves QB64PE's own saved setting alone; only "on"/"off" emit a
@@ -43,6 +59,7 @@ export function compilerSettingArgs(overrides?: CompilerArgOverrides): { procs: 
   if (cppFlags) args.push(`-f:ExtraCppFlags=${cppFlags}`);
   const linkFlags = (overrides?.extraLinkerFlags ?? cfg.get<string>("debug.extraLinkerFlags", "")).trim();
   if (linkFlags) args.push(`-f:ExtraLinkerFlags=${linkFlags}`);
+  if (isCompilerOptionExplicitEnabled()) args.push("-e");
   return { procs, args };
 }
 

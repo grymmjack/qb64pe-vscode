@@ -4,7 +4,9 @@ import {
   parseLocalSlots,
   resolveGlobals,
   resolveLocals,
+  sourceName,
 } from "../../core/vwatchVars";
+import { parseContent } from "../../core/parser";
 
 // The generated-C variable table is what makes live variable inspection
 // possible; these tests pin the decoding of the compiler's C names.
@@ -84,5 +86,44 @@ describe("core/vwatchVars", () => {
     assert.strictEqual(vars[0].name, "P");
     assert.strictEqual(vars[0].isUDT, true);
     assert.strictEqual(vars[0].isArray, false);
+  });
+
+  describe("sourceName", () => {
+    const symbols = parseContent(
+      [
+        "DIM valueStep%, arr%(10)",
+        "i% = 1",
+        "i! = 2.5",
+        "greet 1, 2",
+        "SUB greet (firstArg%, plainArg AS LONG)",
+        "  DIM valueSTEP%",
+        "  diff% = firstArg% - plainArg",
+        "END SUB",
+      ].join("\n"),
+      "/t.bas"
+    );
+    const v = (name: string, varType = "INTEGER") => ({ index: 0, name, varType, size: 2, isArray: false });
+
+    it("restores the spelling and sigil of module-level names", () => {
+      assert.strictEqual(sourceName(v("VALUESTEP"), "", symbols), "valueStep%");
+      assert.strictEqual(sourceName(v("ARR"), "", symbols), "arr%");
+    });
+
+    it("looks up locals and parameters in their own routine", () => {
+      assert.strictEqual(sourceName(v("VALUESTEP"), "SUB_GREET", symbols), "valueSTEP%");
+      assert.strictEqual(sourceName(v("DIFF"), "SUB_GREET", symbols), "diff%");
+      assert.strictEqual(sourceName(v("FIRSTARG"), "SUB_GREET", symbols), "firstArg%");
+      assert.strictEqual(sourceName(v("PLAINARG", "LONG"), "SUB_GREET", symbols), "plainArg");
+    });
+
+    it("picks the name matching the variable's type", () => {
+      assert.strictEqual(sourceName(v("I"), "", symbols), "i%");
+      assert.strictEqual(sourceName(v("I", "SINGLE"), "", symbols), "i!");
+    });
+
+    it("falls back to the compiler's name", () => {
+      assert.strictEqual(sourceName(v("NOPE"), "", symbols), "NOPE");
+      assert.strictEqual(sourceName(v("DIFF"), "SUB_MISSING", symbols), "DIFF");
+    });
   });
 });

@@ -37,6 +37,7 @@ import {
   semanticTokensLegend,
 } from "./providers/SemanticTokensProvider";
 import { WorkspaceSymbolIndex } from "./providers/WorkspaceSymbolIndex";
+import { configuredCompilerPath } from "./providers/compilerArgs";
 import { TodoTreeProvider } from "./TodoTreeProvider";
 import { registerLinksView } from "./linksView";
 import { align, AlignOptions } from "./core/align";
@@ -366,7 +367,7 @@ export function openCompileLog() {
     // and fall back to installPath (already the QB64PE root). Resolve to an
     // absolute path so an unset/bare setting can't collapse to "." and open
     // "./internal/temp/compilelog.txt" relative to the workspace.
-    const compilerPath = (config.get<string>("compilerPath") ?? "").trim();
+    const compilerPath = configuredCompilerPath();
     const installPath = (config.get<string>("installPath") ?? "").trim();
     let baseFolder = compilerPath ? path.dirname(compilerPath) : installPath;
     if (baseFolder) {

@@ -21,6 +21,8 @@
  * This module is vscode-free and unit-tested.
  */
 
+import { QB64Symbol } from "./symbols";
+
 export interface VarSlot {
   /** `localIndex`: the slot in vwatch_global_vars[] / vwatch_local_vars[]. */
   index: number;
@@ -163,4 +165,61 @@ export function resolveLocals(
     if (r) out.push(r);
   }
   return out;
+}
+
+/** The sigil for each `varType`, to tell `i%` and `i!` apart. */
+const TYPE_SIGILS: Record<string, string> = {
+  INTEGER: "%",
+  LONG: "&",
+  SINGLE: "!",
+  DOUBLE: "#",
+  STRING: "$",
+  _INTEGER64: "&&",
+  _FLOAT: "##",
+  _BYTE: "%%",
+  _OFFSET: "%&",
+  "_UNSIGNED INTEGER": "~%",
+  "_UNSIGNED LONG": "~&",
+  "_UNSIGNED _INTEGER64": "~&&",
+  "_UNSIGNED _BYTE": "~%%",
+  "_UNSIGNED _OFFSET": "~%&",
+};
+
+const SIGIL_RE = /[`~%&!#$]+$/;
+
+/**
+ * A variable's name as written in the source (`valueStep%`); the compiler only
+ * keeps `VALUESTEP`. `scope` is the routine's internal name (`SUB_GREET`), or ""
+ * for module-level variables. When several names differ only by sigil, the one
+ * matching the variable's type wins. Falls back to the compiler's name.
+ */
+export function sourceName(v: ResolvedVar, scope: string, symbols: QB64Symbol[]): string {
+  const bare = (name: string) => name.replace(SIGIL_RE, "").toUpperCase();
+  const routines = symbols.filter((s) => s.type === "SUB" || s.type === "FUNCTION");
+  const inside = (s: QB64Symbol, r: QB64Symbol) =>
+    s.file === r.file && s.line >= r.line && s.line <= (r.endLine ?? r.line);
+
+  let names: string[];
+  if (scope) {
+    const wanted = scope.replace(/^(SUB|FUNCTION)_/, "");
+    const routine = routines.find((r) => bare(r.name) === wanted);
+    if (!routine) return v.name;
+    names = [
+      ...(routine.parameters ?? []).map((p) => p.name),
+      ...symbols.filter((s) => s.type === "VARIABLE" && inside(s, routine)).map((s) => s.name),
+    ];
+  } else {
+    names = symbols
+      .filter((s) => s.type === "VARIABLE" && !routines.some((r) => inside(s, r)))
+      .map((s) => s.name);
+  }
+
+  const matches = names.filter((n) => bare(n) === v.name);
+  if (matches.length === 0) return v.name;
+  const sigil = TYPE_SIGILS[v.varType] ?? "\0";
+  return (
+    matches.find((n) => (SIGIL_RE.exec(n)?.[0] ?? "") === sigil) ??
+    matches.find((n) => !SIGIL_RE.test(n)) ??
+    matches[0]
+  );
 }

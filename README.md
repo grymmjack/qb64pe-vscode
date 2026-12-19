@@ -330,7 +330,8 @@ The most-used ones:
 
 - **Paths:** `installPath`, `compilerPath`, `helpPath`
 - **Help:** `isLiveHelpEnabled`, `isOpenOnLineHelpEnabled`, `isOpenHelpInEditModeEnabled`
-- **Linting:** `isIndexDiagnosticsEnabled`, `isLintOnSaveEnabled`
+- **Linting:** `isIndexDiagnosticsEnabled`, `isLintOnSaveEnabled`, `isLintOptionExplicitEnabled`
+- **Compiling (Run and Debug):** `isCompilerOptionExplicitEnabled`
 - **Formatting:** `isFormatIndentEnabled`, `formatIndentSize`, `formatIndentSubs`, `isFormatEnabled`, `formatMode`
 - **Debugging:** `debug.basePort`, `debug.autoAddDebug`, `debug.timeoutMs`, `debug.cacheBuild`, `debug.trace`
 

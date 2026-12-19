@@ -266,6 +266,112 @@ describe("QB64PE providers (extension host)", function () {
     }
   });
 
+  it("Run Without Debugging builds and runs a program in a folder with spaces", async function () {
+    const compiler = process.env.QB64PE_COMPILER ?? path.resolve(__dirname, "../../../../../qb64pe/qb64pe");
+    if (!fs.existsSync(compiler)) return this.skip();
+    this.timeout(90000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qb64pe int run "));
+    const file = path.join(dir, "my program.bas");
+    const result = path.join(dir, "ran.txt");
+    fs.writeFileSync(file, ["$CONSOLE:ONLY", `OPEN "${result}" FOR OUTPUT AS #1`, 'PRINT #1, "ok"', "CLOSE #1", "SYSTEM", ""].join("\n"));
+    const config = vscode.workspace.getConfiguration("qb64pe");
+    // Quoted on purpose: people quote the setting when the path has spaces.
+    await config.update("compilerPath", `"${compiler}"`, vscode.ConfigurationTarget.Global);
+    try {
+      const doc = await vscode.workspace.openTextDocument(file);
+      await vscode.window.showTextDocument(doc);
+      await vscode.debug.startDebugging(undefined, { type: "QB64PE", request: "launch", name: "run" }, { noDebug: true });
+      assert.ok(await waitFor(() => fs.existsSync(result), 80000), "the program was not built and run");
+    } finally {
+      await config.update("compilerPath", undefined, vscode.ConfigurationTarget.Global);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("F5 enforces declarations when asked, without reusing an older build", async function () {
+    const compiler = process.env.QB64PE_COMPILER ?? path.resolve(__dirname, "../../../../../qb64pe/qb64pe");
+    if (!fs.existsSync(compiler)) return this.skip();
+    this.timeout(120000);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qb64pe int debug "));
+    const file = path.join(dir, "my program.bas");
+    fs.writeFileSync(file, "$CONSOLE:ONLY\nx = 1\nPRINT x\nSYSTEM\n");
+    const config = vscode.workspace.getConfiguration("qb64pe");
+    const set = (key: string, value: unknown) => config.update(key, value, vscode.ConfigurationTarget.Global);
+    const launches: { success: boolean; message?: string }[] = [];
+    let ended = 0;
+    const tracker = vscode.debug.registerDebugAdapterTrackerFactory("QB64PE", {
+      createDebugAdapterTracker: () => ({
+        onDidSendMessage: (m) => {
+          if (m.type === "response" && m.command === "launch") launches.push({ success: m.success, message: m.message });
+        },
+      }),
+    });
+    const onEnd = vscode.debug.onDidTerminateDebugSession(() => ended++);
+    const debug = async () => {
+      const n = launches.length;
+      const e = ended;
+      vscode.debug.startDebugging(undefined, { type: "QB64PE", request: "launch", name: "debug", program: file })
+        .then(undefined, () => { /* a failed launch is what we check for */ });
+      assert.ok(await waitFor(() => launches.length > n, 50000), "no launch response");
+      await waitFor(() => ended > e, 5000);
+      return launches[n];
+    };
+    await set("compilerPath", compiler);
+    try {
+      const doc = await vscode.workspace.openTextDocument(file);
+      await vscode.window.showTextDocument(doc);
+      const first = await debug();
+      assert.ok(first.success, first.message);
+      await set("isCompilerOptionExplicitEnabled", true);
+      for (const attempt of ["first", "repeated"]) {
+        const r = await debug();
+        assert.ok(!r.success && /Compilation failed/.test(r.message ?? ""), `${attempt} run used an unchecked build`);
+      }
+    } finally {
+      tracker.dispose();
+      onEnd.dispose();
+      await set("compilerPath", undefined);
+      await set("isCompilerOptionExplicitEnabled", undefined);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("lint checks unsaved edits and enforces declarations when asked", async function () {
+    const compiler = process.env.QB64PE_COMPILER ?? path.resolve(__dirname, "../../../../../qb64pe/qb64pe");
+    if (!fs.existsSync(compiler)) return this.skip();
+    this.timeout(90000);
+    const file = path.join(os.tmpdir(), `qb64pe-int-explicit-${process.pid}.bas`);
+    fs.writeFileSync(file, "x = 1\nPRINT x\n");
+    const config = vscode.workspace.getConfiguration("qb64pe");
+    const set = (key: string, value: unknown) => config.update(key, value, vscode.ConfigurationTarget.Global);
+    await set("compilerPath", compiler);
+    try {
+      const doc = await vscode.workspace.openTextDocument(file);
+      const editor = await vscode.window.showTextDocument(doc);
+      const undeclared = () =>
+        vscode.languages.getDiagnostics(doc.uri)
+          .filter((d) => d.source === "QB64PE-lint" && /Variable 'x'.*not defined/.test(d.message))
+          .map((d) => d.range.start.line);
+      const lintUntil = async (line: number, what: string) => {
+        await vscode.commands.executeCommand("extension.runLint");
+        assert.ok(await waitFor(() => undeclared().includes(line), 30000), what);
+      };
+
+      await set("isLintOptionExplicitEnabled", true);
+      await lintUntil(0, "-e did not report the undeclared variable");
+      await set("isLintSyntaxCheckOnly", false);
+      await editor.edit((e) => e.insert(new vscode.Position(0, 0), "' comment\n"));
+      await lintUntil(1, "full-compile lint did not report it");
+      await set("isLintSyntaxCheckOnly", undefined);
+      await set("isLintOptionExplicitEnabled", undefined);
+      await editor.edit((e) => e.insert(new vscode.Position(0, 0), "OPTION _EXPLICIT\n"));
+      await lintUntil(2, "an unsaved OPTION _EXPLICIT was ignored");
+    } finally {
+      for (const key of ["compilerPath", "isLintSyntaxCheckOnly", "isLintOptionExplicitEnabled"]) await set(key, undefined);
+      try { fs.unlinkSync(file); } catch { /* ignore */ }
+    }
+  });
+
   it("lint (-z) streams to a terminal and reports compiler errors as Problems", async function () {
     const compiler = process.env.QB64PE_COMPILER ?? path.resolve(__dirname, "../../../../../qb64pe/qb64pe");
     if (!fs.existsSync(compiler)) return this.skip();

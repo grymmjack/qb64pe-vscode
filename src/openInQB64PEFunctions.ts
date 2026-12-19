@@ -2,6 +2,7 @@
 import { exec } from "child_process";
 import * as vscode from "vscode";
 import * as logFunctions from "./logFunctions";
+import { configuredCompilerPath } from "./providers/compilerArgs";
 
 export function openCurrentFileInQB64PE() {
 	const outputChannel: any = logFunctions.getChannel(logFunctions.channelType.openInQB64);
@@ -12,15 +13,14 @@ export function openCurrentFileInQB64PE() {
 		}
 
 		logFunctions.writeLine("Starting Open In QB64PE", outputChannel);
-		const config = vscode.workspace.getConfiguration("qb64pe")
-		let compilerPath: string = config.get("compilerPath");
+		const compilerPath = configuredCompilerPath();
 
 		if (!compilerPath) {
 			logFunctions.writeLine("The QB64PE compiler path is not set.", outputChannel);
 			return;
 		}
 
-		let command = `${compilerPath} "${vscode.window.activeTextEditor.document.fileName}"`;
+		let command = `"${compilerPath}" "${vscode.window.activeTextEditor.document.fileName}"`;
 		logFunctions.writeLine(`Run: ${command}`, outputChannel);
 
 		exec(command, (error, stdout, stderr) => {

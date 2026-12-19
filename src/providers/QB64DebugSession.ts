@@ -45,7 +45,7 @@ import {
   VWatchOut,
   CallStackFrame,
 } from "../core/vwatchProtocol";
-import { ResolvedVar, resolveGlobals, resolveLocals } from "../core/vwatchVars";
+import { ResolvedVar, resolveGlobals, resolveLocals, sourceName } from "../core/vwatchVars";
 import { ArrayBounds, optionBase, parseArrayBounds } from "../core/arrayBounds";
 import {
   compareValues,
@@ -59,7 +59,8 @@ import {
   evaluateExpression,
   formatResult,
 } from "../core/vwatchExpr";
-import { compilerSettingArgs, executableExtension } from "./compilerArgs";
+import { compilerSettingArgs, configuredCompilerPath, executableExtension, isCompilerOptionExplicitEnabled } from "./compilerArgs";
+import { unquotePath } from "../core/shellCommand";
 import {
   KeepAboveHandle,
   keepAboveDeclareLines,
@@ -343,6 +344,11 @@ export class QB64DebugSession extends LoggingDebugSession {
     if (producedExe) {
       this.status("Reusing cached build (no source changes).\n", { icon: "♻️", color: "green" });
     } else {
+      // Drop the old cache first: if this build fails, the next run must not
+      // pair the new source with the previous executable.
+      for (const suffix of [".manifest", ".explicit.manifest"]) {
+        fs.rmSync(this.compiledProgram + suffix, { force: true });
+      }
       fs.writeFileSync(this.compiledProgram, this.flatText, "latin1");
       const compileStart = Date.now();
       const ok = await this.compile(compilerPath, this.compiledProgram, exePath);
@@ -613,6 +619,7 @@ export class QB64DebugSession extends LoggingDebugSession {
     const batch: VarBatch = { response, remaining: 0, vars: immediate, settled: false };
 
     for (const v of vars) {
+      const name = sourceName(v, scope, this.programSyms());
       if (v.isUDT && !v.isArray) {
         const typeName = this.udtTypeOf(v.name);
         const ref = typeName
@@ -626,7 +633,7 @@ export class QB64DebugSession extends LoggingDebugSession {
             })
           : 0;
         immediate.push({
-          name: v.name,
+          name,
           value: typeName ? `{${typeName}}` : "<UDT>",
           variablesReference: ref,
         });
@@ -639,7 +646,7 @@ export class QB64DebugSession extends LoggingDebugSession {
         if (bounds && count > 0 && count <= arrayLimit) {
           const ref = this.refs.create({
             kind: "array",
-            name: v.name,
+            name,
             localIndex: v.index,
             isLocal,
             scope,
@@ -649,20 +656,20 @@ export class QB64DebugSession extends LoggingDebugSession {
             upper: bounds.upper,
           });
           immediate.push({
-            name: v.name + "()",
+            name: name + "()",
             value: `<${v.varType}(${bounds.lower}..${bounds.upper})>`,
             variablesReference: ref,
             indexedVariables: count,
           });
         } else {
           immediate.push({
-            name: v.name + "()",
-            value: `<array of ${v.isUDT ? "TYPE" : v.varType}> — Watch ${v.name}(index)`,
+            name: name + "()",
+            value: `<array of ${v.isUDT ? "TYPE" : v.varType}> — Watch ${name}(index)`,
             variablesReference: 0,
           });
         }
       } else {
-        this.requestScalar(batch, isLocal, scope, v.index, 0, 0, v.varType, v.size, v.name);
+        this.requestScalar(batch, isLocal, scope, v.index, 0, 0, v.varType, v.size, name);
       }
     }
 
@@ -1730,12 +1737,7 @@ export class QB64DebugSession extends LoggingDebugSession {
   // ---- compile + spawn -----------------------------------------------------
 
   private resolveCompilerPath(args: QB64LaunchArguments): string {
-    if (args.compilerPath && args.compilerPath.trim().length > 0) {
-      return args.compilerPath;
-    }
-    return vscode.workspace
-      .getConfiguration("qb64pe")
-      .get<string>("compilerPath", "");
+    return unquotePath(args.compilerPath) || configuredCompilerPath();
   }
 
   /**
@@ -1821,7 +1823,9 @@ export class QB64DebugSession extends LoggingDebugSession {
   }
 
   private buildCachePath(): string {
-    return this.compiledProgram + ".manifest";
+    // Named after the setting, so turning it on recompiles (and so checks) a
+    // program whose source hasn't changed.
+    return this.compiledProgram + (isCompilerOptionExplicitEnabled() ? ".explicit" : "") + ".manifest";
   }
 
   /**

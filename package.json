@@ -2,7 +2,7 @@
   "name": "qb64pe",
   "displayName": "QB64PE",
   "description": "QB64PE (Phoenix Edition) language support for Visual Studio Code with intelligent code completion and 500+ keywords.",
-  "version": "0.20.63",
+  "version": "0.20.65",
   "engines": {
     "vscode": "^1.78.1"
   },
@@ -481,6 +481,16 @@
           "type": "boolean",
           "default": true,
           "description": "Lint|Compiler: Syntax-check only (-z). Runs QB64PE's translate-and-check pass and emits C to internal/temp WITHOUT compiling/linking the executable, so lint is much faster. Off = full compile (-c/-x) to a throwaway binary, which also surfaces C++/linker-stage errors."
+        },
+        "qb64pe.isLintOptionExplicitEnabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Lint|Compiler: Use -e for OPTION _EXPLICIT with Lint. Reports undeclared variables even when the code has no OPTION _EXPLICIT. Programs that contain it are always checked."
+        },
+        "qb64pe.isCompilerOptionExplicitEnabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Compiler|Enable: Use -e for OPTION _EXPLICIT with Compiler (Run and Debug). Undeclared variables stop the build even when the code has no OPTION _EXPLICIT. Programs that contain it are always checked."
         },
         "qb64pe.isLintShowCompilerWarnings": {
           "type": "boolean",
