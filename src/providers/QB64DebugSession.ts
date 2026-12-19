@@ -59,7 +59,7 @@ import {
   evaluateExpression,
   formatResult,
 } from "../core/vwatchExpr";
-import { compilerSettingArgs, configuredCompilerPath, executableExtension } from "./compilerArgs";
+import { compilerSettingArgs, configuredCompilerPath, executableExtension, isCompilerOptionExplicitEnabled } from "./compilerArgs";
 import { unquotePath } from "../core/shellCommand";
 import {
   KeepAboveHandle,
@@ -344,6 +344,11 @@ export class QB64DebugSession extends LoggingDebugSession {
     if (producedExe) {
       this.status("Reusing cached build (no source changes).\n", { icon: "♻️", color: "green" });
     } else {
+      // Drop the old cache first: if this build fails, the next run must not
+      // pair the new source with the previous executable.
+      for (const suffix of [".manifest", ".explicit.manifest"]) {
+        fs.rmSync(this.compiledProgram + suffix, { force: true });
+      }
       fs.writeFileSync(this.compiledProgram, this.flatText, "latin1");
       const compileStart = Date.now();
       const ok = await this.compile(compilerPath, this.compiledProgram, exePath);
@@ -1818,7 +1823,9 @@ export class QB64DebugSession extends LoggingDebugSession {
   }
 
   private buildCachePath(): string {
-    return this.compiledProgram + ".manifest";
+    // Named after the setting, so turning it on recompiles (and so checks) a
+    // program whose source hasn't changed.
+    return this.compiledProgram + (isCompilerOptionExplicitEnabled() ? ".explicit" : "") + ".manifest";
   }
 
   /**

@@ -7,6 +7,10 @@ All notable changes to the "QB64 PE" extension will be documented in this file.
 - Run: **folders with spaces work**. The Run button (Run Without Debugging, Ctrl+F5) left the source path unquoted, so a program in `C:\My Programs\` failed with "Cannot locate source file". Paths are now quoted.
 - Run: **the command matches your terminal's shell**. On Windows the program didn't start after compiling, because Command Prompt doesn't separate commands with `;` and PowerShell only prints a quoted path. The command is now written for Command Prompt, PowerShell or a Unix-style shell, whichever the terminal uses.
 - Compiler path: `qb64pe.compilerPath` **works with or without quotes** everywhere. A path with spaces previously needed quotes for lint and *Open in QB64PE*, but the same quotes broke F5.
+- New settings to **always require variables to be declared**, even when the code has no `OPTION _EXPLICIT`: `qb64pe.isLintOptionExplicitEnabled` for lint and `qb64pe.isCompilerOptionExplicitEnabled` for Run and Debug. Both are off by default and use the compiler's `-e` option, so your source isn't changed. Programs that contain `OPTION _EXPLICIT` are checked either way.
+- Lint: **the Lint command saves the file first**. It checked the last saved version, so a newly typed `OPTION _EXPLICIT` was ignored.
+- Lint: **full compile works**. With `qb64pe.isLintSyntaxCheckOnly` off, lint stopped with "Not Found" before compiling.
+- Debugger: a failed build no longer lets the next F5 start the previous executable.
 - New **`qb64lsp`**: the extension's code intelligence as a standalone Language Server Protocol server for vim (coc.nvim), Neovim and other editors. It provides definition, references, highlights, hover with keyword help, completion, rename, document and workspace symbols, folding, and optional diagnostics, using the same engine as the extension. Install it with `npm run install:qb64lsp` (see *Other editors* in the README). It isn't part of the `.vsix`, so the extension itself is unchanged.
 
 ## 0.20.64

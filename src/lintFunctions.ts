@@ -65,7 +65,7 @@ let running: ChildProcess | undefined;
  * qb64pe.isShowLintChannelEnabled); lint-on-save runs quietly and only writes
  * to that terminal if it is already open.
  */
-export function runLint(fromCommand = true) {
+export async function runLint(fromCommand = true) {
 	const outputChannel: any = logFunctions.getChannel(logFunctions.channelType.lint);
 
 	try {
@@ -73,6 +73,15 @@ export function runLint(fromCommand = true) {
 		if (!document) {
 			if (fromCommand) vscode.window.showInformationMessage("Lint: open a QB64PE source file first.");
 			return;
+		}
+
+		// The compiler reads the file on disk, so unsaved edits (a just-typed
+		// OPTION _EXPLICIT, say) would be missed.
+		if (fromCommand && (document.isDirty || document.isUntitled)) {
+			if (document.isUntitled || !(await document.save())) {
+				vscode.window.showWarningMessage("Lint: save the file first.");
+				return;
+			}
 		}
 
 		const config: vscode.WorkspaceConfiguration = vscode.workspace.getConfiguration("qb64pe");
@@ -110,6 +119,9 @@ export function runLint(fromCommand = true) {
 		if (showWarnings) {
 			command += " -w";
 		}
+		if (config.get("isLintOptionExplicitEnabled", false)) {
+			command += " -e";
+		}
 
 		// A newer lint supersedes one still running (e.g. rapid saves).
 		running?.kill();
@@ -119,12 +131,6 @@ export function runLint(fromCommand = true) {
 			lintTerminal.show();
 		}
 		lintTerminal.clear();
-
-		// The binary pre-check only makes sense for the full compile; -z never emits one.
-		if (!syntaxCheckOnly && !fs.existsSync(binaryName)) {
-			lintTerminal.write(`File: ${binaryName} Not Found\n`);
-			return;
-		}
 
 		lintTerminal.write(`\x1b[1;36m$ ${command}\x1b[0m\n\n`);
 
